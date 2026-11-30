@@ -1,0 +1,8 @@
+# 个人数据与本地备份，不应上传到公开仓库
+ling-all-*.json
+ling-data-*.json
+*-backup-*.json
+*.backup.json
+personal-data/
+exports/
+__*
