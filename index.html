@@ -379,6 +379,7 @@
         </div>
 
         <div class="chat-footer" id="chat-footer">
+          <div class="chat-staging" id="chat-staging" hidden></div>
           <div class="composer-quote" id="composer-quote" hidden>
             <span class="composer-quote-text" id="composer-quote-text"></span>
             <button type="button" id="composer-quote-cancel" aria-label="取消引用">
@@ -391,6 +392,10 @@
             </button>
             <textarea class="composer-input" id="composer-input" rows="1" placeholder="写点什么…" inputmode="text"></textarea>
             <button class="voice-hold" id="voice-hold" type="button" aria-label="按住说话">按住 说话</button>
+            <button class="composer-tool composer-stage-toggle" id="chat-stage-toggle" type="button" aria-label="中转站" aria-pressed="false" title="中转站">
+              <svg viewBox="0 0 24 24" fill="none"><path d="M12 4 20 8 12 12 4 8 12 4Z" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/><path d="m4 12 8 4 8-4M4 16l8 4 8-4" stroke="currentColor" stroke-width="1.2" stroke-linejoin="round"/></svg>
+              <span class="stage-count" hidden>0</span>
+            </button>
             <button class="composer-tool" id="chat-plus" type="button" aria-label="更多功能" aria-expanded="false" title="更多功能">
               <svg viewBox="0 0 24 24" fill="none"><path d="M12 5.5v13M5.5 12h13" stroke="currentColor" stroke-width="1.35" stroke-linecap="round"/></svg>
             </button>
@@ -878,6 +883,8 @@
 
     <div class="msg-pop" id="msg-pop" hidden></div>
     <div class="arrival-pop" id="arrival-pop" hidden></div>
+    <div class="surveillance-banner" id="surveillance-banner" hidden><i></i><span>对方正在监控你的手机</span></div>
+    <div class="control-lock" id="control-lock" hidden></div>
 
     <div class="modal-root" id="modal-root"></div>
     <div class="toast-root" id="toast-root" aria-live="polite"></div>
