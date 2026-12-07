@@ -2682,6 +2682,33 @@
     startKeepAliveAudio();
   }
 
+  function cssRuleStatus(styleId, value) {
+    if (!String(value || "").trim()) {
+      return { text: "尚未输入 CSS", ok: true };
+    }
+    if (/^https?:\/\//i.test(String(value || "").trim())) {
+      return { text: "外部样式已加载", ok: true };
+    }
+    let count = 0;
+    try {
+      const node = document.getElementById(styleId);
+      count = node && node.sheet ? node.sheet.cssRules.length : 0;
+    } catch (error) {
+      count = 0;
+    }
+    return count
+      ? { text: `已应用 ${count} 条规则`, ok: true }
+      : { text: "没有检测到有效 CSS 规则", ok: false };
+  }
+
+  function setCssStatus(element, styleId, value) {
+    if (!element) return;
+    const status = cssRuleStatus(styleId, value);
+    element.textContent = status.text;
+    element.classList.toggle("is-ok", status.ok);
+    element.classList.toggle("is-error", !status.ok);
+  }
+
   function applyThemeCSS() {
     const value = String(state.settings.themeCSS || "").trim();
     const oldLink = document.getElementById("ling-theme-link");
@@ -6076,8 +6103,20 @@
     }
     list.classList.toggle("has-empty", !allMessages.length && !replyState.typing);
 
-    if (options.scroll) scrollChatToBottom();
+    if (options.scroll) {
+      if (options.enter) scrollChatToBottom();
+      else scrollChatToBottomOnce();
+    }
     renderChatStaging();
+  }
+
+  function scrollChatToBottomOnce() {
+    const scroll = $("#chat-scroll");
+    if (!scroll) return;
+    scroll.scrollTop = scroll.scrollHeight;
+    requestAnimationFrame(() => {
+      if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    });
   }
 
   function scrollChatToBottom() {
@@ -6128,7 +6167,7 @@
     const typing = $(".typing-row", list);
     if (typing) list.insertBefore(fragment, typing);
     else list.appendChild(fragment);
-    if (options.scroll !== false) scrollChatToBottom();
+    if (options.scroll !== false) scrollChatToBottomOnce();
     const renderedCount = list.querySelectorAll(".msg, .msg-system, .msg-recall").length;
     if (renderedCount > Math.max(20, Number(chatRenderLimit) || 80) + 40) {
       requestAnimationFrame(() => {
@@ -6147,7 +6186,7 @@
     const node = holder.firstElementChild;
     if (!node) return;
     list.appendChild(node);
-    scrollChatToBottom();
+    scrollChatToBottomOnce();
   }
 
   function hideTypingIndicator() {
@@ -6442,11 +6481,15 @@
   }
 
   function finishReply(skipRender = false) {
+    const sameThread = replyState.thread === activeChatThread;
     replyState.active = false;
     replyState.typing = false;
     replyState.member = null;
     replyState.timers = [];
-    if (!skipRender && currentApp === "chat") hideTypingIndicator();
+    if (!skipRender && currentApp === "chat" && sameThread) {
+      hideTypingIndicator();
+      scrollChatToBottomOnce();
+    }
     flushPendingAutoReply();
   }
 
@@ -6584,7 +6627,7 @@
       startReplyBatch(texts, quote, senders, typingDelay, threadId);
     }, wait + 420);
     replyState.timers.push(timer);
-    if (currentApp === "chat") scrollChatToBottom();
+    if (currentApp === "chat" && threadId === activeChatThread) scrollChatToBottomOnce();
   }
 
   function startReplyBatch(texts, quote, senders, initialDelay, threadId = activeChatThread) {
@@ -6612,7 +6655,7 @@
     replyState.thread = threadId;
     replyState.member = senders[0] ? memberById(senders[0]) : (threadId === "group" ? activeGroupMembers()[0] : (threadId !== "partner" ? memberById(threadId) : state.profile.partner));
     replyState.timers = [];
-    if (currentApp === "chat") showTypingIndicator();
+    if (currentApp === "chat" && threadId === activeChatThread) showTypingIndicator();
     let index = 0;
     const next = () => {
       if (!replyState.active) return;
@@ -6624,16 +6667,11 @@
       const memberId = senders[index] || null;
       const currentQuote = index === 0 ? quote : null;
       const isLast = index === texts.length - 1;
-      if (isLast) {
-        replyState.typing = false;
-        replyState.member = null;
-      }
+      if (isLast && currentApp === "chat" && threadId === activeChatThread) hideTypingIndicator();
       const message = deliverIncoming(text, memberId, currentQuote, replyState.thread || threadId);
       index += 1;
       if (isLast) {
-        replyState.active = false;
-        replyState.timers = [];
-        flushPendingAutoReply();
+        finishReply();
       } else {
         if (senders[index]) replyState.member = memberById(senders[index]);
         const gapTimer = setTimeout(next, randInt(430, 980));
@@ -6691,8 +6729,13 @@
 
   function cancelReply() {
     pendingAutoReply = false;
+    const sameThread = replyState.thread === activeChatThread;
     replyState.timers.forEach((timer) => clearTimeout(timer));
     replyState = { active: false, typing: false, timers: [], member: null };
+    if (currentApp === "chat" && sameThread) {
+      hideTypingIndicator();
+      scrollChatToBottomOnce();
+    }
   }
 
   function scheduleActiveMessage() {
@@ -7184,14 +7227,16 @@
     replyState.thread = threadId;
     replyState.member = member;
     replyState.timers = [];
-    if (currentApp === "chat") showTypingIndicator();
+    if (currentApp === "chat" && threadId === activeChatThread) showTypingIndicator();
     const timer = setTimeout(() => {
+      const sameThread = threadId === activeChatThread;
       replyState.active = false;
       replyState.typing = false;
       replyState.member = null;
       replyState.timers = [];
-      if (currentApp === "chat") hideTypingIndicator();
+      if (currentApp === "chat" && sameThread) hideTypingIndicator();
       action();
+      if (currentApp === "chat" && sameThread) scrollChatToBottomOnce();
       flushPendingAutoReply();
     }, Math.max(400, delay));
     replyState.timers.push(timer);
@@ -20855,6 +20900,8 @@
   }
 
   function openThemeCssSheet() {
+    const original = state.settings.themeCSS || "";
+    let saveTimer = 0;
     const api = showSheet({
       title: "主题 CSS",
       className: "modal-sheet--tall",
@@ -20862,21 +20909,44 @@
         <div class="sheet-form">
           <label class="sheet-field">
             <span>URL 或 CSS</span>
-            <textarea class="sheet-textarea" id="theme-css-input" rows="8" placeholder="https://… 或 :root { ... }">${escapeHTML(state.settings.themeCSS || "")}</textarea>
+            <textarea class="sheet-textarea" id="theme-css-input" rows="8" placeholder=":root { --accent: #ff5d7a; } 或 .phone { ... }">${escapeHTML(state.settings.themeCSS || "")}</textarea>
           </label>
+          <p class="css-live-status" data-css-status>改动会实时预览，关闭后自动保存。</p>
         </div>
         <div class="sheet-buttons">
           <button type="button" data-theme-cancel>取消</button>
           <button type="button" class="is-primary" data-theme-save>保存</button>
         </div>
       `,
+      onDismiss: () => {
+        clearTimeout(saveTimer);
+        saveState();
+      },
       onMount: (body) => {
         const input = $("#theme-css-input", body);
-        setTimeout(() => input.focus(), 300);
-        $("[data-theme-cancel]", body).addEventListener("click", () => api.close());
-        $("[data-theme-save]", body).addEventListener("click", () => {
-          state.settings.themeCSS = input.value.trim();
+        const status = $("[data-css-status]", body);
+        const applyValue = (value) => {
+          state.settings.themeCSS = value;
           applyThemeCSS();
+          setCssStatus(status, "ling-theme-style", value);
+        };
+        setCssStatus(status, "ling-theme-style", state.settings.themeCSS || "");
+        input.addEventListener("input", () => {
+          applyValue(input.value);
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(() => saveState(), 450);
+        });
+        setTimeout(() => input.focus(), 300);
+        $("[data-theme-cancel]", body).addEventListener("click", () => {
+          clearTimeout(saveTimer);
+          applyValue(original);
+          saveState();
+          api.close();
+          showToast("已取消主题样式修改");
+        });
+        $("[data-theme-save]", body).addEventListener("click", () => {
+          clearTimeout(saveTimer);
+          applyValue(input.value.trim());
           saveState();
           api.close();
           renderSettings();
@@ -20888,6 +20958,8 @@
   }
 
   function openIconCssSheet() {
+    const original = state.settings.iconCSS || "";
+    let saveTimer = 0;
     const api = showSheet({
       title: "图标 CSS",
       className: "modal-sheet--tall",
@@ -20895,21 +20967,44 @@
         <div class="sheet-form">
           <label class="sheet-field">
             <span>URL 或 CSS</span>
-            <textarea class="sheet-textarea" id="icon-css-input" rows="8" placeholder="https://… 或 .app-icon { ... }">${escapeHTML(state.settings.iconCSS || "")}</textarea>
+            <textarea class="sheet-textarea" id="icon-css-input" rows="8" placeholder=".app-icon { border-radius: 30%; }">${escapeHTML(state.settings.iconCSS || "")}</textarea>
           </label>
+          <p class="css-live-status" data-css-status>改动会实时预览，关闭后自动保存。</p>
         </div>
         <div class="sheet-buttons">
           <button type="button" data-icon-css-cancel>取消</button>
           <button type="button" class="is-primary" data-icon-css-save>保存</button>
         </div>
       `,
+      onDismiss: () => {
+        clearTimeout(saveTimer);
+        saveState();
+      },
       onMount: (body) => {
         const input = $("#icon-css-input", body);
-        setTimeout(() => input?.focus(), 300);
-        $("[data-icon-css-cancel]", body).addEventListener("click", () => api.close());
-        $("[data-icon-css-save]", body).addEventListener("click", () => {
-          state.settings.iconCSS = input.value.trim();
+        const status = $("[data-css-status]", body);
+        const applyValue = (value) => {
+          state.settings.iconCSS = value;
           applyIconStyle();
+          setCssStatus(status, "ling-icon-style", value);
+        };
+        setCssStatus(status, "ling-icon-style", state.settings.iconCSS || "");
+        input.addEventListener("input", () => {
+          applyValue(input.value);
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(() => saveState(), 450);
+        });
+        setTimeout(() => input?.focus(), 300);
+        $("[data-icon-css-cancel]", body).addEventListener("click", () => {
+          clearTimeout(saveTimer);
+          applyValue(original);
+          saveState();
+          api.close();
+          showToast("已取消图标样式修改");
+        });
+        $("[data-icon-css-save]", body).addEventListener("click", () => {
+          clearTimeout(saveTimer);
+          applyValue(input.value.trim());
           saveState();
           api.close();
           renderSettings();
@@ -20921,6 +21016,8 @@
   }
 
   function openFontCssSheet() {
+    const original = state.settings.fontCSS || "";
+    let saveTimer = 0;
     const api = showSheet({
       title: "字体 CSS",
       body: `
@@ -20929,20 +21026,43 @@
             <span>URL 或 CSS</span>
             <textarea class="sheet-textarea" id="font-css-input" placeholder="https://fonts.googleapis.com/... 或 @font-face { ... }"></textarea>
           </label>
+          <p class="css-live-status" data-css-status>改动会实时预览，关闭后自动保存。</p>
         </div>
         <div class="sheet-buttons">
           <button type="button" data-font-cancel>取消</button>
           <button type="button" class="is-primary" data-font-save>保存</button>
         </div>
       `,
+      onDismiss: () => {
+        clearTimeout(saveTimer);
+        saveState();
+      },
       onMount: (body) => {
         const input = $("#font-css-input", body);
+        const status = $("[data-css-status]", body);
         input.value = state.settings.fontCSS || "";
-        setTimeout(() => input.focus(), 300);
-        $("[data-font-cancel]", body).addEventListener("click", () => api.close());
-        $("[data-font-save]", body).addEventListener("click", () => {
-          state.settings.fontCSS = input.value.trim();
+        const applyValue = (value) => {
+          state.settings.fontCSS = value;
           applyFontCSS();
+          setCssStatus(status, "ling-font-style", value);
+        };
+        setCssStatus(status, "ling-font-style", state.settings.fontCSS || "");
+        input.addEventListener("input", () => {
+          applyValue(input.value);
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(() => saveState(), 450);
+        });
+        setTimeout(() => input.focus(), 300);
+        $("[data-font-cancel]", body).addEventListener("click", () => {
+          clearTimeout(saveTimer);
+          applyValue(original);
+          saveState();
+          api.close();
+          showToast("已取消字体样式修改");
+        });
+        $("[data-font-save]", body).addEventListener("click", () => {
+          clearTimeout(saveTimer);
+          applyValue(input.value.trim());
           saveState();
           api.close();
           renderSettings();
@@ -20950,10 +21070,19 @@
         });
       }
     });
+    return api;
   }
 
   function openBubbleAdvancedSheet() {
     const bubble = state.settings.bubble;
+    const original = {
+      leftImage: bubble.leftImage || null,
+      rightImage: bubble.rightImage || null,
+      globalCSS: bubble.globalCSS || "",
+      leftCSS: bubble.leftCSS || "",
+      rightCSS: bubble.rightCSS || ""
+    };
+    let saveTimer = 0;
     const api = showSheet({
       title: "气泡 CSS 与贴图",
       className: "modal-sheet--tall",
@@ -20969,7 +21098,7 @@
           </label>
           <label class="sheet-field">
             <span>全局 CSS</span>
-            <textarea class="sheet-textarea" id="bubble-global-css" rows="4" spellcheck="false" placeholder=".bubble { ... }">${escapeHTML(bubble.globalCSS || "")}</textarea>
+            <textarea class="sheet-textarea" id="bubble-global-css" rows="4" spellcheck="false" placeholder=".bubble { padding: 12px 16px; }">${escapeHTML(bubble.globalCSS || "")}</textarea>
           </label>
           <label class="sheet-field">
             <span>左侧 CSS</span>
@@ -20979,22 +21108,56 @@
             <span>右侧 CSS</span>
             <textarea class="sheet-textarea" id="bubble-right-css" rows="4" spellcheck="false" placeholder=".msg--user .bubble { ... }">${escapeHTML(bubble.rightCSS || "")}</textarea>
           </label>
+          <p class="css-live-status" data-css-status>改动会实时预览，关闭后自动保存。</p>
         </div>
         <div class="sheet-buttons">
           <button type="button" data-bubble-cancel>取消</button>
           <button type="button" class="is-primary" data-bubble-save>保存</button>
         </div>
       `,
+      onDismiss: () => {
+        clearTimeout(saveTimer);
+        saveState();
+      },
       onMount: (body) => {
-        $("[data-bubble-cancel]", body).addEventListener("click", () => api.close());
-        $("[data-bubble-save]", body).addEventListener("click", () => {
+        const status = $("[data-css-status]", body);
+        const applyValue = () => {
           state.settings.bubble.leftImage = $("#bubble-left-image", body).value.trim() || null;
           state.settings.bubble.rightImage = $("#bubble-right-image", body).value.trim() || null;
           state.settings.bubble.globalCSS = $("#bubble-global-css", body).value;
           state.settings.bubble.leftCSS = $("#bubble-left-css", body).value;
           state.settings.bubble.rightCSS = $("#bubble-right-css", body).value;
-          saveState();
           applyBubbleStyle();
+          setCssStatus(status, "ling-bubble-css", [
+            state.settings.bubble.globalCSS,
+            state.settings.bubble.leftCSS,
+            state.settings.bubble.rightCSS
+          ].join("\n"));
+        };
+        setCssStatus(status, "ling-bubble-css", [
+          state.settings.bubble.globalCSS,
+          state.settings.bubble.leftCSS,
+          state.settings.bubble.rightCSS
+        ].join("\n"));
+        $$("input, textarea", body).forEach((input) => {
+          input.addEventListener("input", () => {
+            applyValue();
+            clearTimeout(saveTimer);
+            saveTimer = setTimeout(() => saveState(), 450);
+          });
+        });
+        $("[data-bubble-cancel]", body).addEventListener("click", () => {
+          clearTimeout(saveTimer);
+          Object.assign(state.settings.bubble, original);
+          applyBubbleStyle();
+          saveState();
+          api.close();
+          showToast("已取消气泡样式修改");
+        });
+        $("[data-bubble-save]", body).addEventListener("click", () => {
+          clearTimeout(saveTimer);
+          applyValue();
+          saveState();
           rerenderSettingsKeepScroll();
           api.close();
           showToast("气泡样式已更新");

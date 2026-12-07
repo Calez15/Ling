@@ -2756,6 +2756,21 @@ svg {
   color: var(--muted);
 }
 
+.css-live-status {
+  margin: 7px 0 0;
+  color: var(--muted);
+  font-size: 9px;
+  letter-spacing: 0.04em;
+}
+
+.css-live-status.is-ok {
+  color: var(--accent);
+}
+
+.css-live-status.is-error {
+  color: #d05a5a;
+}
+
 .control-person-row {
   display: flex;
   width: 100%;
@@ -20211,5 +20226,18 @@ button.question-option:active {
   .phone.icon-glass-on .app-icon {
     backdrop-filter: blur(8px) saturate(1.08) !important;
     -webkit-backdrop-filter: blur(8px) saturate(1.08) !important;
+  }
+
+  .msg.is-fresh {
+    animation-duration: 0.22s;
+  }
+
+  .msg.is-entering {
+    animation-duration: 0.32s;
+    animation-delay: 0s;
+  }
+
+  .typing-row {
+    animation-duration: 0.2s;
   }
 }
