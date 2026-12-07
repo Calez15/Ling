@@ -2192,6 +2192,7 @@
   let chatView = "list";
   let chatStagingMode = false;
   let batchSending = false;
+  let chatRenderLimit = 80;
   let chatEntryThread = null;  let currentDetail = null;
   let navZ = 30;
   let saveTimer = 0;
@@ -2778,7 +2779,7 @@
     if (options.className) classes.push(options.className);
     if (isSelf && !hasImage) classes.push("avatar--blank");
     const image = hasImage
-      ? `<img src="${escapeAttr(person.avatar)}" alt="">`
+      ? `<img src="${escapeAttr(person.avatar)}" alt="" loading="lazy" decoding="async">`
       : fallback ? escapeHTML(fallback) : "";
     return `<span class="${classes.join(" ")}">${image}</span>`;
   }
@@ -5237,6 +5238,7 @@
         clearChatQuote();
         chatView = "list";
         chatStagingMode = false;
+        chatRenderLimit = 80;
         activeChatThread = partnerIsVisible()
           ? "partner"
           : (state.profile.group.members[0] ? state.profile.group.members[0].id : "partner");
@@ -5609,6 +5611,7 @@
           if (currentApp === "chat") {
             activeChatThread = "group";
             chatView = "thread";
+            chatRenderLimit = 80;
             renderChatView();
           } else if (currentApp === "roles") {
             renderRoles();
@@ -5629,6 +5632,7 @@
     activeChatThread = threadId;
     chatView = "thread";
     chatStagingMode = false;
+    chatRenderLimit = 80;
     state.unread = 0;
     saveState();
     updateHomeBadge();
@@ -5860,11 +5864,11 @@
 
   function bubbleInnerMarkup(message) {
     if (message.type === "sticker" && message.sticker) {
-      return `<img class="sticker-img" src="${escapeAttr(message.sticker.src)}" alt="${escapeAttr(message.sticker.name || "表情")}" loading="lazy">`;
+      return `<img class="sticker-img" src="${escapeAttr(message.sticker.src)}" alt="${escapeAttr(message.sticker.name || "表情")}" loading="lazy" decoding="async">`;
     }
     if (message.type === "image" && message.image) {
       return `<button type="button" class="bubble-image" data-preview-image="${message.id}" aria-label="查看图片">
-        <img src="${escapeAttr(message.image.src)}" alt="" loading="lazy"${message.image.width && message.image.height ? ` width="${message.image.width}" height="${message.image.height}"` : ""}>
+        <img src="${escapeAttr(message.image.src)}" alt="" loading="lazy" decoding="async"${message.image.width && message.image.height ? ` width="${message.image.width}" height="${message.image.height}"` : ""}>
       </button>`;
     }
     if (message.type === "voice" && message.voice) {
@@ -6040,17 +6044,24 @@
       selectedMessageId = null;
     }
 
-    const enterStart = options.enter ? Math.max(0, visibleMessages().length - 12) : -1;
+    const allMessages = visibleMessages();
+    const limitedCount = Math.max(20, Number(chatRenderLimit) || 80);
+    const shownMessages = allMessages.slice(-limitedCount);
+    const hiddenCount = allMessages.length - shownMessages.length;
+    const enterStart = options.enter ? Math.max(0, shownMessages.length - 12) : -1;
     let messageIndex = 0;
     const parts = [];
-    if (!visibleMessages().length && !replyState.typing) {
+    if (!allMessages.length && !replyState.typing) {
       parts.push(emptyChatMarkup());
     } else {
+      if (hiddenCount > 0) {
+        parts.push(`<button type="button" class="chat-load-earlier" data-chat-load-earlier>加载更早消息 · 还有 ${hiddenCount} 条</button>`);
+      }
       let lastDay = "";
-      visibleMessages().forEach((message) => {
+      shownMessages.forEach((message) => {
         const key = dateKey(message.ts);
         if (key !== lastDay) {
-          parts.push(`<div class="chat-day">${dayText(message.ts)}</div>`);
+          parts.push(`<div class="chat-day" data-day="${key}">${dayText(message.ts)}</div>`);
           lastDay = key;
         }
         const enterIndex = options.enter && messageIndex >= enterStart ? messageIndex - enterStart : -1;
@@ -6063,18 +6074,97 @@
     if (voicePlayingId) {
       $$(`[data-voice-play="${voicePlayingId}"]`, list).forEach((button) => button.classList.add("is-playing"));
     }
-    list.classList.toggle("has-empty", !visibleMessages().length && !replyState.typing);
+    list.classList.toggle("has-empty", !allMessages.length && !replyState.typing);
 
-    if (options.scroll && scroll) {
-      scroll.scrollTop = scroll.scrollHeight;
+    if (options.scroll) scrollChatToBottom();
+    renderChatStaging();
+  }
+
+  function scrollChatToBottom() {
+    const scroll = $("#chat-scroll");
+    if (!scroll) return;
+    const apply = () => {
+      if (scroll) scroll.scrollTop = scroll.scrollHeight;
+    };
+    apply();
+    requestAnimationFrame(apply);
+    setTimeout(apply, 80);
+    setTimeout(apply, 240);
+  }
+
+  function loadEarlierChat() {
+    const scroll = $("#chat-scroll");
+    const previousHeight = scroll ? scroll.scrollHeight : 0;
+    const previousTop = scroll ? scroll.scrollTop : 0;
+    chatRenderLimit = Math.min(1000, (Number(chatRenderLimit) || 80) + 80);
+    renderChat({ scroll: false });
+    if (scroll) {
+      scroll.scrollTop = previousTop + Math.max(0, scroll.scrollHeight - previousHeight);
+    }
+  }
+
+  function appendChatMessage(message, options = {}) {
+    const list = $("#message-list");
+    if (!list || !message) return false;
+    const empty = $(".chat-empty", list);
+    if (empty) empty.remove();
+    list.classList.remove("has-empty");
+    const fragment = document.createDocumentFragment();
+    const key = dateKey(message.ts);
+    const dayNodes = list.querySelectorAll(".chat-day");
+    const lastDay = dayNodes.length ? dayNodes[dayNodes.length - 1] : null;
+    if (!lastDay || lastDay.dataset.day !== key) {
+      const day = document.createElement("div");
+      day.className = "chat-day";
+      day.dataset.day = key;
+      day.textContent = dayText(message.ts);
+      fragment.appendChild(day);
+    }
+    const holder = document.createElement("div");
+    holder.innerHTML = messageMarkup(message, message.id);
+    const node = holder.firstElementChild;
+    if (!node) return false;
+    fragment.appendChild(node);
+    const typing = $(".typing-row", list);
+    if (typing) list.insertBefore(fragment, typing);
+    else list.appendChild(fragment);
+    if (options.scroll !== false) scrollChatToBottom();
+    const renderedCount = list.querySelectorAll(".msg, .msg-system, .msg-recall").length;
+    if (renderedCount > Math.max(20, Number(chatRenderLimit) || 80) + 40) {
       requestAnimationFrame(() => {
-        if (!scroll) return;
-        if (scroll.scrollTop < scroll.scrollHeight - scroll.clientHeight - 2) {
-          scroll.scrollTop = scroll.scrollHeight;
-        }
+        if (currentApp === "chat" && chatView === "thread") renderChat({ scroll: true });
       });
     }
-    renderChatStaging();
+    return true;
+  }
+
+  function showTypingIndicator() {
+    const list = $("#message-list");
+    if (!list) return;
+    hideTypingIndicator();
+    const holder = document.createElement("div");
+    holder.innerHTML = typingMarkup();
+    const node = holder.firstElementChild;
+    if (!node) return;
+    list.appendChild(node);
+    scrollChatToBottom();
+  }
+
+  function hideTypingIndicator() {
+    $$(".typing-row", $("#message-list")).forEach((node) => node.remove());
+  }
+
+  function updateReadIndicators() {
+    const list = $("#message-list");
+    if (!list) return;
+    $$(".msg--user[data-id]", list).forEach((row) => {
+      const message = state.messages.find((item) => item.id === row.dataset.id);
+      if (!message || !message.read) return;
+      const meta = $(".msg-meta", row);
+      if (meta && !meta.querySelector(".read-state")) {
+        meta.outerHTML = messageMetaMarkup(message);
+      }
+    });
   }
 
   function setSelectedMessage(id) {
@@ -6285,7 +6375,7 @@
       const changed = markUserMessagesRead();
       if (!changed) return;
       saveState();
-      if (currentApp === "chat") renderChat({ scroll: false });
+      if (currentApp === "chat") updateReadIndicators();
     }, seconds * 1000);
   }
 
@@ -6356,7 +6446,7 @@
     replyState.typing = false;
     replyState.member = null;
     replyState.timers = [];
-    if (!skipRender && currentApp === "chat") renderChat({ scroll: true, smooth: false });
+    if (!skipRender && currentApp === "chat") hideTypingIndicator();
     flushPendingAutoReply();
   }
 
@@ -6427,11 +6517,21 @@
     };
     state.messages.push(message);
     state.messages = state.messages.slice(-1200);
-    const visible = currentApp === "chat" && document.visibilityState === "visible";
+    const visible = currentApp === "chat"
+      && document.visibilityState === "visible"
+      && chatView === "thread"
+      && message.threadId === activeChatThread;
     if (!visible) state.unread = clamp((state.unread || 0) + 1, 0, 999);
     markModule("chat");
     updateHomeBadge();
-    if (currentApp === "chat") renderChat({ scroll: true, smooth: true, freshId: message.id });
+    if (currentApp === "chat") {
+      if (chatView === "list") renderChatList();
+      else if (message.threadId === activeChatThread) {
+        if (!appendChatMessage(message, { scroll: true })) {
+          renderChat({ scroll: true, smooth: false, freshId: message.id });
+        }
+      }
+    }
     const sender = memberId ? memberById(memberId) : state.profile.partner;
     if (!visible) showMessagePopup(message, sender);
     notifyIncoming(sender ? sender.name : "对方", messagePreview(message));
@@ -6484,7 +6584,7 @@
       startReplyBatch(texts, quote, senders, typingDelay, threadId);
     }, wait + 420);
     replyState.timers.push(timer);
-    if (currentApp === "chat") renderChat({ scroll: true, smooth: true });
+    if (currentApp === "chat") scrollChatToBottom();
   }
 
   function startReplyBatch(texts, quote, senders, initialDelay, threadId = activeChatThread) {
@@ -6502,14 +6602,17 @@
     }
     if (hasUnreadUserMessages()) {
       const changed = markUserMessagesRead();
-      if (changed) saveState();
+      if (changed) {
+        saveState();
+        if (currentApp === "chat") updateReadIndicators();
+      }
     }
     replyState.active = true;
     replyState.typing = true;
     replyState.thread = threadId;
     replyState.member = senders[0] ? memberById(senders[0]) : (threadId === "group" ? activeGroupMembers()[0] : (threadId !== "partner" ? memberById(threadId) : state.profile.partner));
     replyState.timers = [];
-    if (currentApp === "chat") renderChat({ scroll: true, smooth: true });
+    if (currentApp === "chat") showTypingIndicator();
     let index = 0;
     const next = () => {
       if (!replyState.active) return;
@@ -6768,7 +6871,10 @@
       scheduleUserRead();
       controlNoteReply(message.threadId);
     }
-    const visible = currentApp === "chat" && document.visibilityState === "visible";
+    const visible = currentApp === "chat"
+      && document.visibilityState === "visible"
+      && chatView === "thread"
+      && message.threadId === activeChatThread;
     if (role !== "user" && role !== "system" && !visible && options.unread !== false) {
       state.unread = clamp((state.unread || 0) + 1, 0, 999);
     }
@@ -6776,7 +6882,11 @@
     updateHomeBadge();
     if (currentApp === "chat") {
       if (chatView === "list") renderChatList();
-      else renderChat({ scroll: true, smooth: true, freshId: options.freshId || message.id });
+      else if (message.threadId === activeChatThread) {
+        if (!appendChatMessage(message, { scroll: true })) {
+          renderChat({ scroll: true, smooth: false, freshId: options.freshId || message.id });
+        }
+      }
     }
     if (options.notify && role !== "user" && role !== "system") {
       const sender = message.memberId ? memberById(message.memberId) : state.profile.partner;
@@ -7074,12 +7184,13 @@
     replyState.thread = threadId;
     replyState.member = member;
     replyState.timers = [];
-    if (currentApp === "chat") renderChat({ scroll: true, smooth: true });
+    if (currentApp === "chat") showTypingIndicator();
     const timer = setTimeout(() => {
       replyState.active = false;
       replyState.typing = false;
       replyState.member = null;
       replyState.timers = [];
+      if (currentApp === "chat") hideTypingIndicator();
       action();
       flushPendingAutoReply();
     }, Math.max(400, delay));
@@ -8315,6 +8426,11 @@
       if (Date.now() < suppressClick) {
         event.preventDefault();
         event.stopPropagation();
+        return;
+      }
+      if (event.target.closest("[data-chat-load-earlier]")) {
+        event.preventDefault();
+        loadEarlierChat();
         return;
       }
       const voice = event.target.closest("[data-voice-play]");
@@ -14144,7 +14260,6 @@
     if (!info || info.threadId !== threadId) return;
     control.lastReplyAt = Date.now();
     control.lastLockCheckAt = Date.now();
-    saveState();
   }
 
   function removeContact(memberId, options = {}) {
