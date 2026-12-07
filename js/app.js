@@ -20919,6 +20919,7 @@
         </div>
         <div class="sheet-buttons">
           <button type="button" data-theme-cancel>取消</button>
+          <button type="button" data-theme-clear>清空</button>
           <button type="button" class="is-primary" data-theme-save>保存</button>
         </div>
       `,
@@ -20941,6 +20942,14 @@
           saveTimer = setTimeout(() => saveState(), 450);
         });
         setTimeout(() => input.focus(), 300);
+        $("[data-theme-clear]", body).addEventListener("click", () => {
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          clearTimeout(saveTimer);
+          saveState();
+          input.focus();
+          showToast("已清空主题 CSS");
+        });
         $("[data-theme-cancel]", body).addEventListener("click", () => {
           clearTimeout(saveTimer);
           applyValue(original);
@@ -20977,6 +20986,7 @@
         </div>
         <div class="sheet-buttons">
           <button type="button" data-icon-css-cancel>取消</button>
+          <button type="button" data-icon-css-clear>清空</button>
           <button type="button" class="is-primary" data-icon-css-save>保存</button>
         </div>
       `,
@@ -20999,6 +21009,14 @@
           saveTimer = setTimeout(() => saveState(), 450);
         });
         setTimeout(() => input?.focus(), 300);
+        $("[data-icon-css-clear]", body).addEventListener("click", () => {
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          clearTimeout(saveTimer);
+          saveState();
+          input.focus();
+          showToast("已清空图标 CSS");
+        });
         $("[data-icon-css-cancel]", body).addEventListener("click", () => {
           clearTimeout(saveTimer);
           applyValue(original);
@@ -21034,6 +21052,7 @@
         </div>
         <div class="sheet-buttons">
           <button type="button" data-font-cancel>取消</button>
+          <button type="button" data-font-clear>清空</button>
           <button type="button" class="is-primary" data-font-save>保存</button>
         </div>
       `,
@@ -21057,6 +21076,14 @@
           saveTimer = setTimeout(() => saveState(), 450);
         });
         setTimeout(() => input.focus(), 300);
+        $("[data-font-clear]", body).addEventListener("click", () => {
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          clearTimeout(saveTimer);
+          saveState();
+          input.focus();
+          showToast("已清空字体 CSS");
+        });
         $("[data-font-cancel]", body).addEventListener("click", () => {
           clearTimeout(saveTimer);
           applyValue(original);
@@ -21106,6 +21133,7 @@
         </div>
         <div class="sheet-buttons">
           <button type="button" data-bubble-cancel>取消</button>
+          <button type="button" data-bubble-clear>清空</button>
           <button type="button" class="is-primary" data-bubble-save>保存</button>
         </div>
       `,
@@ -21128,6 +21156,14 @@
           applyValue(input.value);
           clearTimeout(saveTimer);
           saveTimer = setTimeout(() => saveState(), 450);
+        });
+        $("[data-bubble-clear]", body).addEventListener("click", () => {
+          input.value = "";
+          input.dispatchEvent(new Event("input", { bubbles: true }));
+          clearTimeout(saveTimer);
+          saveState();
+          input.focus();
+          showToast("已清空气泡 CSS");
         });
         $("[data-bubble-cancel]", body).addEventListener("click", () => {
           clearTimeout(saveTimer);
