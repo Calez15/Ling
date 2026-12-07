@@ -5998,6 +5998,9 @@
     const mediaClass = ["sticker", "image"].includes(message.type) ? " bubble--media" : "";
     const cardClass = ["redpacket", "transfer", "weather"].includes(message.type) ? " bubble--card" : "";
     const voiceClass = message.type === "voice" ? " bubble--voice" : "";
+    const messageAlias = message.type === "text"
+      ? ` message ${isUser ? "message-sent" : "message-received"}`
+      : (message.type === "image" ? " message message-image-bubble-none" : "");
     const avatar = isUser
       ? `<button type="button" class="msg-avatar-btn" data-profile="user" aria-label="查看我的资料">${avatarMarkup(sender, { size: "avatar--xs", className: "msg-avatar", fallback: "伶" })}</button>`
       : `<button type="button" class="msg-avatar-btn" data-profile="${escapeAttr(message.memberId || "partner")}" aria-label="查看 ${escapeAttr(senderName)} 的资料">${avatarMarkup(sender, {
@@ -6010,7 +6013,7 @@
         ${showAvatar ? avatar : ""}
         <div class="msg-main">
           ${showName && !isUser ? `<div class="msg-sender">${escapeHTML(senderName)}</div>` : ""}
-          <div class="bubble${mediaClass}${cardClass}${voiceClass}" tabindex="0">${bubbleInnerMarkup(message)}</div>
+          <div class="bubble${mediaClass}${cardClass}${voiceClass}${messageAlias}" tabindex="0">${bubbleInnerMarkup(message)}</div>
           ${messageMetaMarkup(message)}
           ${messageActionsMarkup(message)}
         </div>
@@ -20181,8 +20184,8 @@
               <div class="chat-preview-overlay" id="chat-preview-overlay"></div>
               <div class="chat-preview-veil"></div>
               <div class="chat-preview-msgs">
-                <div class="chat-preview-bubble">今天也辛苦了。</div>
-                <div class="chat-preview-bubble is-right">在忙吗？</div>
+                <div class="chat-preview-bubble message message-received">今天也辛苦了。</div>
+                <div class="chat-preview-bubble is-right message message-sent">在忙吗？</div>
               </div>
             </div>
           </div>
@@ -20287,7 +20290,8 @@
             </div>
             ${switchRow("阴影", "bubbleShadow", bubble.shadow)}
           ` : ""}
-          <button type="button" class="field-action" data-bubble-advanced>${icons.spark}<span>CSS 与贴图</span></button>
+          <button type="button" class="field-action" data-bubble-advanced>${icons.spark}<span>气泡 CSS</span></button>
+          <div class="field-block"><div class="field-hint">用一段 CSS 控制气泡、苹果贴纸和图片消息外观。</div></div>
         </div>
       </div>
 
@@ -21075,6 +21079,11 @@
 
   function openBubbleAdvancedSheet() {
     const bubble = state.settings.bubble;
+    const mergedCSS = [
+      bubble.globalCSS || "",
+      bubble.leftCSS || "",
+      bubble.rightCSS || ""
+    ].filter((value) => String(value || "").trim()).join("\n\n");
     const original = {
       leftImage: bubble.leftImage || null,
       rightImage: bubble.rightImage || null,
@@ -21084,31 +21093,16 @@
     };
     let saveTimer = 0;
     const api = showSheet({
-      title: "气泡 CSS 与贴图",
+      title: "气泡 CSS",
       className: "modal-sheet--tall",
       body: `
         <div class="sheet-form">
           <label class="sheet-field">
-            <span>左侧贴图</span>
-            <input class="sheet-input" type="url" id="bubble-left-image" value="${escapeAttr(bubble.leftImage || "")}" placeholder="图片 URL" spellcheck="false">
+            <span>气泡 CSS</span>
+            <textarea class="sheet-textarea" id="bubble-css-input" rows="14" spellcheck="false" placeholder=".message.message-sent { ... }\n.message.message-received { ... }">${escapeHTML(mergedCSS)}</textarea>
           </label>
-          <label class="sheet-field">
-            <span>右侧贴图</span>
-            <input class="sheet-input" type="url" id="bubble-right-image" value="${escapeAttr(bubble.rightImage || "")}" placeholder="图片 URL" spellcheck="false">
-          </label>
-          <label class="sheet-field">
-            <span>全局 CSS</span>
-            <textarea class="sheet-textarea" id="bubble-global-css" rows="4" spellcheck="false" placeholder=".bubble { padding: 12px 16px; }">${escapeHTML(bubble.globalCSS || "")}</textarea>
-          </label>
-          <label class="sheet-field">
-            <span>左侧 CSS</span>
-            <textarea class="sheet-textarea" id="bubble-left-css" rows="4" spellcheck="false" placeholder=".msg--other .bubble { ... }">${escapeHTML(bubble.leftCSS || "")}</textarea>
-          </label>
-          <label class="sheet-field">
-            <span>右侧 CSS</span>
-            <textarea class="sheet-textarea" id="bubble-right-css" rows="4" spellcheck="false" placeholder=".msg--user .bubble { ... }">${escapeHTML(bubble.rightCSS || "")}</textarea>
-          </label>
-          <p class="css-live-status" data-css-status>改动会实时预览，关闭后自动保存。</p>
+          <p class="css-live-status" data-css-status>输入后实时预览，关闭后自动保存。</p>
+          <div class="field-hint">支持 .message.message-sent（我发的）和 .message.message-received（对方发的）。图片消息会自动带上 .message-image-bubble-none。</div>
         </div>
         <div class="sheet-buttons">
           <button type="button" data-bubble-cancel>取消</button>
@@ -21120,31 +21114,20 @@
         saveState();
       },
       onMount: (body) => {
+        const input = $("#bubble-css-input", body);
         const status = $("[data-css-status]", body);
-        const applyValue = () => {
-          state.settings.bubble.leftImage = $("#bubble-left-image", body).value.trim() || null;
-          state.settings.bubble.rightImage = $("#bubble-right-image", body).value.trim() || null;
-          state.settings.bubble.globalCSS = $("#bubble-global-css", body).value;
-          state.settings.bubble.leftCSS = $("#bubble-left-css", body).value;
-          state.settings.bubble.rightCSS = $("#bubble-right-css", body).value;
+        const applyValue = (value) => {
+          state.settings.bubble.globalCSS = value;
+          state.settings.bubble.leftCSS = "";
+          state.settings.bubble.rightCSS = "";
           applyBubbleStyle();
-          setCssStatus(status, "ling-bubble-css", [
-            state.settings.bubble.globalCSS,
-            state.settings.bubble.leftCSS,
-            state.settings.bubble.rightCSS
-          ].join("\n"));
+          setCssStatus(status, "ling-bubble-css", value);
         };
-        setCssStatus(status, "ling-bubble-css", [
-          state.settings.bubble.globalCSS,
-          state.settings.bubble.leftCSS,
-          state.settings.bubble.rightCSS
-        ].join("\n"));
-        $$("input, textarea", body).forEach((input) => {
-          input.addEventListener("input", () => {
-            applyValue();
-            clearTimeout(saveTimer);
-            saveTimer = setTimeout(() => saveState(), 450);
-          });
+        setCssStatus(status, "ling-bubble-css", mergedCSS);
+        input.addEventListener("input", () => {
+          applyValue(input.value);
+          clearTimeout(saveTimer);
+          saveTimer = setTimeout(() => saveState(), 450);
         });
         $("[data-bubble-cancel]", body).addEventListener("click", () => {
           clearTimeout(saveTimer);
@@ -21156,7 +21139,7 @@
         });
         $("[data-bubble-save]", body).addEventListener("click", () => {
           clearTimeout(saveTimer);
-          applyValue();
+          applyValue(input.value.trim());
           saveState();
           rerenderSettingsKeepScroll();
           api.close();
