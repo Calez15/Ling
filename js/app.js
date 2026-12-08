@@ -748,6 +748,9 @@
         activeMax: 60,
         noReplyEnabled: false,
         noReplyChance: 15,
+        cardGlitchEnabled: false,
+        cardGlitchChance: 20,
+        cardGlitchCount: 2,
         partnerRecallEnabled: false,
         partnerRecallChance: 18,
         quoteEnabled: true,
@@ -1102,6 +1105,9 @@
     next.settings.activeMin = clamp(next.settings.activeMin || 20, 1, 1440);
     next.settings.activeMax = clamp(next.settings.activeMax || 60, next.settings.activeMin, 1440);
     next.settings.noReplyChance = clamp(next.settings.noReplyChance || 0, 0, 100);
+    next.settings.cardGlitchEnabled = next.settings.cardGlitchEnabled === true;
+    next.settings.cardGlitchChance = clamp(next.settings.cardGlitchChance == null ? 20 : next.settings.cardGlitchChance, 0, 100);
+    next.settings.cardGlitchCount = clamp(next.settings.cardGlitchCount == null ? 2 : next.settings.cardGlitchCount, 1, 8);
     next.settings.partnerRecallEnabled = next.settings.partnerRecallEnabled === true;
     next.settings.partnerRecallChance = clamp(next.settings.partnerRecallChance == null ? 18 : next.settings.partnerRecallChance, 0, 100);
     next.settings.bubbleRadius = clamp(next.settings.bubbleRadius || 18, 4, 28);
@@ -6496,6 +6502,29 @@
     flushPendingAutoReply();
   }
 
+  function maybeCorruptCardText(text) {
+    const settings = state.settings;
+    if (!settings.cardGlitchEnabled) return text;
+    const chance = clamp(Number(settings.cardGlitchChance) || 0, 0, 100);
+    if (Math.random() * 100 >= chance) return text;
+    const count = clamp(Number(settings.cardGlitchCount) || 2, 1, 8);
+    const symbols = ["#", "@", "…", "&", "￥", "%", "*", "?", "+", "!"];
+    const chars = Array.from(String(text || ""));
+    const candidates = [];
+    for (let index = 0; index < chars.length; index += 1) {
+      const char = chars[index];
+      if (!char || /\s/.test(char)) continue;
+      if (/[，。！？、；：,.!?;:…—\-（）()「」“”"'《》【】]/.test(char)) continue;
+      candidates.push(index);
+    }
+    if (!candidates.length) return text;
+    const replaceCount = Math.min(count, candidates.length);
+    sample(candidates, replaceCount).forEach((index) => {
+      chars[index] = pick(symbols);
+    });
+    return chars.join("");
+  }
+
   let msgPopupTimer = 0;
 
   function hideMessagePopup() {
@@ -6666,7 +6695,7 @@
         finishReply();
         return;
       }
-      const text = texts[index];
+      const text = maybeCorruptCardText(texts[index]);
       const memberId = senders[index] || null;
       const currentQuote = index === 0 ? quote : null;
       const isLast = index === texts.length - 1;
@@ -13762,7 +13791,9 @@
     found: false,
     hint: "轻触感知，寻找靠近的信号。",
     senseTimer: 0,
-    scanTimer: 0
+    scanTimer: 0,
+    pendingArrival: null,
+    forcedArrival: false
   };
 
   function besideRandomEmotion() {
@@ -13993,6 +14024,21 @@
     }, besideUi.rounds * BESIDE_SCAN_ROUND_MS + 220);
   }
 
+  function besidePrepareArrival(data) {
+    if (!data) {
+      besideUi.pendingArrival = null;
+      return;
+    }
+    besideUi.pendingArrival = {
+      angle: Number(data.angle) || 0,
+      direction: String(data.direction || ""),
+      distance: Number(data.distance) || besideRandomDistance(),
+      conclusion: String(data.conclusion || ""),
+      emotion: String(data.emotion || ""),
+      strength: Number(data.strength) || 0
+    };
+  }
+
   function besideReset() {
     clearTimeout(besideUi.senseTimer);
     clearTimeout(besideUi.scanTimer);
@@ -14000,6 +14046,8 @@
     besideUi.sensing = false;
     besideUi.scanning = false;
     besideUi.found = false;
+    besideUi.pendingArrival = null;
+    besideUi.forcedArrival = false;
     besideUi.hint = "轻触感知，寻找靠近的信号。";
     besideRandomize();
     besideRender();
@@ -14008,10 +14056,31 @@
   function besideEnter() {
     clearTimeout(besideUi.senseTimer);
     clearTimeout(besideUi.scanTimer);
-    besideUi.mode = "standby";
+    const pending = besideUi.pendingArrival;
+    besideUi.pendingArrival = null;
     besideUi.sensing = false;
     besideUi.scanning = false;
     besideUi.found = false;
+    if (pending) {
+      besideUi.mode = "detect";
+      besideUi.emotion = pending.emotion || besideRandomEmotion();
+      besideUi.strength = pending.strength || 24 + Math.floor(Math.random() * 74);
+      besideUi.distance = pending.distance;
+      besideUi.angle = pending.angle;
+      besideUi.direction = pending.direction || besideDirectionLabel(pending.angle);
+      besideUi.conclusion = pending.conclusion || BESIDE_CONCLUSIONS[Math.floor(Math.random() * BESIDE_CONCLUSIONS.length)];
+      besideUi.rounds = BESIDE_SCAN_MIN_ROUNDS;
+      const radius = 8 + (besideUi.distance / 10) * 62;
+      const radians = besideUi.angle * Math.PI / 180;
+      besideUi.markerX = 50 + Math.sin(radians) * radius;
+      besideUi.markerY = 50 - Math.cos(radians) * radius;
+      besideUi.forcedArrival = true;
+      besideUi.hint = "";
+      besideRender();
+      return;
+    }
+    besideUi.mode = "standby";
+    besideUi.forcedArrival = false;
     besideUi.hint = "轻触感知，寻找靠近的信号。";
     besideRandomize();
     besideRender();
@@ -14032,6 +14101,7 @@
   let arrivalFirstTimer = 0;
   let arrivalWatcherTimer = 0;
   let arrivalPopupTimer = 0;
+  let arrivalPopupData = null;
 
   function arrivalPopupVisible() {
     const pop = $("#arrival-pop");
@@ -14047,6 +14117,7 @@
       pop.hidden = true;
       pop.innerHTML = "";
       pop.classList.remove("is-leaving");
+      arrivalPopupData = null;
     }, 260);
   }
 
@@ -14060,14 +14131,10 @@
     const direction = besideDirectionLabel(angle);
     const distance = besideRandomDistance();
     const conclusion = BESIDE_CONCLUSIONS[Math.floor(Math.random() * BESIDE_CONCLUSIONS.length)];
-    recordBesideArrival("global", {
-      emotion: besideRandomEmotion(),
-      strength: 24 + Math.floor(Math.random() * 74),
-      distance,
-      angle,
-      direction,
-      conclusion
-    });
+    const emotion = besideRandomEmotion();
+    const strength = 24 + Math.floor(Math.random() * 74);
+    arrivalPopupData = { angle, direction, distance, conclusion, emotion, strength };
+    recordBesideArrival("global", arrivalPopupData);
     pop.hidden = false;
     pop.classList.remove("is-leaving");
     pop.innerHTML = `
@@ -14111,8 +14178,11 @@
     pop.dataset.bound = "1";
     pop.addEventListener("click", (event) => {
       if (event.target.closest("[data-arrival-open]")) {
+        const data = arrivalPopupData ? Object.assign({}, arrivalPopupData) : null;
         hideArrivalPopup();
+        besidePrepareArrival(data);
         if (currentApp !== "beside") pushNav("beside");
+        else besideEnter();
         return;
       }
       if (event.target.closest("[data-arrival-dismiss]") || event.target === pop) {
@@ -19982,6 +20052,28 @@
         </div>
       </div>
 
+      <div class="settings-group">
+        <div class="settings-group-label">字卡乱码</div>
+        <div class="settings-card">
+          ${switchRow("启用乱码", "cardGlitchEnabled", settings.cardGlitchEnabled)}
+          <div class="field-block">
+            <div class="field-label-line"><span>触发概率</span></div>
+            <div class="range-wrap">
+              <input type="range" min="0" max="100" step="1" value="${settings.cardGlitchChance}" data-setting-range="cardGlitchChance" style="--range-fill:${rangeFill(settings.cardGlitchChance, 0, 100)}">
+              <output data-output-for="cardGlitchChance">${settings.cardGlitchChance}%</output>
+            </div>
+          </div>
+          <div class="field-block">
+            <div class="field-label-line"><span>乱码字数</span></div>
+            <div class="range-wrap">
+              <input type="range" min="1" max="8" step="1" value="${settings.cardGlitchCount}" data-setting-range="cardGlitchCount" style="--range-fill:${rangeFill(settings.cardGlitchCount, 1, 8)}">
+              <output data-output-for="cardGlitchCount">${settings.cardGlitchCount} 字</output>
+            </div>
+            <div class="field-hint">角色发送字卡时，随机把其中几个字替换成符号。</div>
+          </div>
+        </div>
+      </div>
+
       <div class="settings-footer">LING</div>
     `;
   }
@@ -22009,8 +22101,12 @@
         state.settings[key] = value;
         wireRangeFill(range);
         const output = $(`[data-output-for="${key}"]`, container);
-        const percent = ["noReplyChance", "partnerRecallChance", "callIncomingChance", "callRemoteHangup"].includes(key);
-        if (output) output.textContent = percent ? `${value}%` : `${value}px`;
+        const percent = ["noReplyChance", "partnerRecallChance", "cardGlitchChance", "callIncomingChance", "callRemoteHangup"].includes(key);
+        if (output) {
+          if (percent) output.textContent = `${value}%`;
+          else if (key === "cardGlitchCount") output.textContent = `${value} 字`;
+          else output.textContent = `${value}px`;
+        }
         if (key === "fontSize" || key === "bubbleRadius") applyAppearance();
         saveState();
         return;
