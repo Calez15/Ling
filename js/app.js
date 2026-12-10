@@ -18,6 +18,7 @@
   const PARTNER_PACKET_NORMAL_MAX_YUAN = 2000;
   const PARTNER_SPECIAL_PACKET_YUAN = [520, 999, 1314, 5200, 9999, 13140];
   const ACTIVE_MESSAGE_SKIP_CHANCE = 50;
+  const PARTNER_GIFT_CHANCE = 3;
 
   const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
   const MONTHS = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"];
@@ -16456,7 +16457,7 @@
     }
     if (now >= state.shop.nextPartnerGiftAt) {
       state.shop.nextPartnerGiftAt = now + randInt(45, 120) * 60000;
-      if (Math.random() < 0.6) {
+      if (Math.random() * 100 < PARTNER_GIFT_CHANCE) {
         const wishItems = state.shop.wishlist.user.map((id) => shopItemById(id)).filter(Boolean);
         const item = wishItems.length && Math.random() < 0.65 ? pick(wishItems) : pick(SHOP_ITEMS);
         const gift = {
