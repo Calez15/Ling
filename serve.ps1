@@ -2,7 +2,7 @@ $ErrorActionPreference = "Stop"
 $root = [System.IO.Path]::GetFullPath("D:\Ling")
 $listener = [System.Net.Sockets.TcpListener]::new([System.Net.IPAddress]::Loopback, 4173)
 $listener.Start()
-Write-Output "LING server on http://localhost:4173"
+Write-Output "Z server on http://localhost:4173"
 while ($true) {
   $client = $null
   try {

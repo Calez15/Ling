@@ -441,15 +441,22 @@
   ];
 
   function defaultWechatId(name, index = 0) {
-    const slug = String(name || "ling").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 10) || "ling";
+    const slug = String(name || "z").toLowerCase().replace(/[^a-z0-9]/g, "").slice(0, 10) || "z";
     return `${slug}_${String(206 + index * 7).padStart(3, "0")}`;
+  }
+
+  function migrateLegacyBrandValue(value) {
+    let text = String(value || "").trim();
+    if (/^LING-\d{4}$/i.test(text)) text = text.replace(/^LING-/i, "Z-");
+    if (/^ling_\d{3}$/i.test(text)) text = text.replace(/^ling_/i, "z_");
+    return text;
   }
 
   function normalizePersonProfile(person, index = 0) {
     if (!person || typeof person !== "object") return person;
     const now = Date.now();
-    person.wechatId = String(person.wechatId || defaultWechatId(person.name, index)).slice(0, 40);
-    person.accountId = String(person.accountId || `LING-${String(index + 1).padStart(4, "0")}`).slice(0, 40);
+    person.wechatId = migrateLegacyBrandValue(String(person.wechatId || defaultWechatId(person.name, index)).slice(0, 40));
+    person.accountId = migrateLegacyBrandValue(String(person.accountId || `Z-${String(index + 1).padStart(4, "0")}`).slice(0, 40));
     const rawRegions = Array.isArray(person.regions)
       ? person.regions
       : String(person.regions || "").split(/[,，、;；\s]+/);
@@ -1006,8 +1013,8 @@
     next.profile.partner = Object.assign({ name: "", avatar: null }, next.profile.partner || {});
     next.profile.user.name = String(next.profile.user.name || "我").slice(0, 40);
     next.profile.user.signature = String(next.profile.user.signature || "").slice(0, 60);
-    next.profile.user.wechatId = String(next.profile.user.wechatId || defaultWechatId("ling", 0)).slice(0, 40);
-    next.profile.user.accountId = String(next.profile.user.accountId || "LING-0000").slice(0, 40);
+    next.profile.user.wechatId = migrateLegacyBrandValue(String(next.profile.user.wechatId || defaultWechatId("z", 0)).slice(0, 40));
+    next.profile.user.accountId = migrateLegacyBrandValue(String(next.profile.user.accountId || "Z-0000").slice(0, 40));
     next.profile.user.region = String(next.profile.user.region || "北京").slice(0, 40);
     next.profile.user.regions = Array.isArray(next.profile.user.regions) && next.profile.user.regions.length
       ? next.profile.user.regions.slice(0, 12)
@@ -2831,7 +2838,7 @@
     homeAvatar.hidden = !state.profile.showAvatar;
     homeName.hidden = !state.profile.showName;
     profile.hidden = !state.profile.showAvatar && !state.profile.showName;
-    avatarInto(homeAvatar, user, "伶");
+    avatarInto(homeAvatar, user, "Z");
     homeName.textContent = user.name || "我";
   }
 
@@ -4126,7 +4133,7 @@
             <span class="music-widget-disc${playing ? " is-spinning" : ""}" aria-hidden="true"><i></i></span>
             <span class="music-widget-copy">
               <b>${escapeHTML(track ? track.name : "还没有音乐")}</b>
-              <small>LING MUSIC</small>
+              <small>Z MUSIC</small>
             </span>
             <button type="button" class="music-widget-toggle" data-music-widget-toggle aria-label="${playing ? "暂停" : "播放"}">${playing ? icons.pause : icons.play}</button>
           </div>
@@ -5289,91 +5296,91 @@
         const searchRow = $("#library-search-row");
         if (searchRow) searchRow.hidden = true;
         renderLibrary();
-        document.title = "自定义回复 · 伶";
+        document.title = "自定义回复 · Z";
       } else if (currentApp === "moments") {
         momentsUi.limit = 6;
         maybeGeneratePartnerMoment(true);
         processMomentReactions();
         renderMoments();
-        document.title = "朋友圈 · 伶";
+        document.title = "朋友圈 · Z";
       } else if (currentApp === "calendar") {
         calendarUi.month = new Date(new Date().getFullYear(), new Date().getMonth(), 1);
         renderCalendar();
         setTimeout(maybeShowCalendarPrompt, 420);
-        document.title = "日历 · 伶";
+        document.title = "日历 · Z";
       } else if (currentApp === "notes") {
         notesUi.editingId = null;
         notesUi.draftIsNew = false;
         notesUi.focusTitle = false;
         notesUi.tab = "diary";
         renderNotes();
-        document.title = "日记 · 伶";
+        document.title = "日记 · Z";
       } else if (currentApp === "phone") {
         renderPhone();
-        document.title = "他的手机 · 伶";
+        document.title = "他的手机 · Z";
       } else if (currentApp === "questions") {
         renderQuestions();
-        document.title = "提问 · 伶";
+        document.title = "提问 · Z";
       } else if (currentApp === "beside") {
         besideEnter();
-        document.title = "在你身边 · 伶";
+        document.title = "在你身边 · Z";
       } else if (currentApp === "tarot") {
         resetTarot();
-        document.title = `${tarotDeckLabel()} · 伶`;
+        document.title = `${tarotDeckLabel()} · Z`;
       } else if (currentApp === "divination") {
-        document.title = "占卜 · 伶";
+        document.title = "占卜 · Z";
       } else if (currentApp === "letters") {
         lettersUi.open = null;
         renderLetters();
-        document.title = "写信 · 伶";
+        document.title = "写信 · Z";
       } else if (currentApp === "wheel") {
         renderWheel();
-        document.title = "转盘 · 伶";
+        document.title = "转盘 · Z";
       } else if (currentApp === "wallet") {
         renderWallet();
-        document.title = "余额 · 伶";
+        document.title = "余额 · Z";
       } else if (currentApp === "shop") {
         renderShop();
         maybePartnerProxyRequest();
-        document.title = "商城 · 伶";
+        document.title = "商城 · Z";
       } else if (currentApp === "warehouse") {
         renderWarehouse();
-        document.title = "礼物柜 · 伶";
+        document.title = "礼物柜 · Z";
       } else if (currentApp === "music") {
         renderMusic();
-        document.title = "音乐 · 伶";
+        document.title = "音乐 · Z";
       } else if (currentApp === "roles") {
         renderRoles();
-        document.title = "通讯录 · 伶";
+        document.title = "通讯录 · Z";
       } else if (currentApp === "profile") {
         renderProfileApp();
-        document.title = profileUi.view === "moments" ? "朋友圈 · 伶" : "详细资料 · 伶";
+        document.title = profileUi.view === "moments" ? "朋友圈 · Z" : "详细资料 · Z";
       } else if (currentApp === "sound") {
         renderSoundApp();
-        document.title = "通知 · 伶";
+        document.title = "通知 · Z";
       } else if (currentApp === "data") {
         renderDataApp();
-        document.title = "数据 · 伶";
+        document.title = "数据 · Z";
       } else if (currentApp === "calls") {
         renderCalls();
-        document.title = "通话记录 · 伶";
+        document.title = "通话记录 · Z";
       } else if (currentApp === "weather") {
         renderWeather();
         refreshWeatherIfNeeded();
-        document.title = "天气 · 伶";
+        document.title = "天气 · Z";
       } else if (currentApp === "presence") {
         renderPresenceApp();
-        document.title = "时间感知 · 伶";
+        document.title = "时间感知 · Z";
       } else if (currentApp === "widgets") {
         renderWidgets();
-        document.title = "插件 · 伶";
+        document.title = "插件 · Z";
       } else if (currentApp === "settings") {
         renderSettings();
-        document.title = currentDetail ? "设置 · 伶" : "设置 · 伶";
+        document.title = currentDetail ? "设置 · Z" : "设置 · Z";
       }
     } else {
       home?.classList.remove("is-behind");
-      document.title = "伶 · LING";
+      document.title = "Z";
       renderHome();
     }
     if (previousApp === "chat" && currentApp !== "chat") {
@@ -5684,7 +5691,7 @@
     if (isList) {
       renderChatList();
       renderChatStaging();
-      document.title = "对话 · 伶";
+      document.title = "对话 · Z";
       return;
     }
     if (activeChatThread === "partner" && !partnerIsVisible()) {
@@ -5699,8 +5706,8 @@
     const group = activeChatThread === "group";
     const person = group ? null : (activeChatThread === "partner" ? state.profile.partner : memberById(activeChatThread));
     document.title = group
-      ? `${state.profile.group.name || "群聊"} · 伶`
-      : `${person ? person.name : "对话"} · 伶`;
+      ? `${state.profile.group.name || "群聊"} · Z`
+      : `${person ? person.name : "对话"} · Z`;
   }
 
   function renderChatHead() {
@@ -6008,7 +6015,7 @@
       ? ` message ${isUser ? "message-sent" : "message-received"}`
       : (message.type === "image" ? " message message-image-bubble-none" : "");
     const avatar = isUser
-      ? `<button type="button" class="msg-avatar-btn" data-profile="user" aria-label="查看我的资料">${avatarMarkup(sender, { size: "avatar--xs", className: "msg-avatar", fallback: "伶" })}</button>`
+      ? `<button type="button" class="msg-avatar-btn" data-profile="user" aria-label="查看我的资料">${avatarMarkup(sender, { size: "avatar--xs", className: "msg-avatar", fallback: "Z" })}</button>`
       : `<button type="button" class="msg-avatar-btn" data-profile="${escapeAttr(message.memberId || "partner")}" aria-label="查看 ${escapeAttr(senderName)} 的资料">${avatarMarkup(sender, {
           size: "avatar--xs",
           className: "msg-avatar",
@@ -7481,7 +7488,7 @@
       title: mine ? "我发出的红包" : "红包",
       body: `
         <div class="redpacket-envelope${mine ? " is-mine" : ""}">
-          <span class="redpacket-envelope-avatar">${avatarMarkup(sender, { fallback: (sender.name || "伶").slice(0, 1) })}</span>
+          <span class="redpacket-envelope-avatar">${avatarMarkup(sender, { fallback: (sender.name || "Z").slice(0, 1) })}</span>
           <div class="redpacket-envelope-from">${escapeHTML(sender.name || "对方")} 的红包</div>
           <div class="redpacket-envelope-blessing">${escapeHTML(packet.blessing || "恭喜发财")}</div>
           ${claimed && packet.claimedBy === "user"
@@ -9397,7 +9404,7 @@
       lines.push("【未分组】");
       ungrouped.forEach((card) => lines.push(card.text));
     }
-    downloadFile(`ling-cards-${dateKey(Date.now())}.txt`, lines.join("\n"), "text/plain;charset=utf-8");
+    downloadFile(`z-cards-${dateKey(Date.now())}.txt`, lines.join("\n"), "text/plain;charset=utf-8");
     showToast("自定义回复已导出");
   }
 
@@ -9420,7 +9427,7 @@
         createdAt: card.createdAt
       }));
     return {
-      app: "Ling",
+      app: "Z",
       kind: "cards",
       version: 2,
       exportedAt: new Date().toISOString(),
@@ -9491,7 +9498,7 @@
         $("[data-export-json]", body).addEventListener("click", () => {
           if (!selected.size && !includeUngrouped) return showToast("至少选择一个分组");
           const payload = cardsTransferPayload(Array.from(selected), includeUngrouped);
-          downloadFile(`ling-cards-${dateKey(Date.now())}.json`, JSON.stringify(payload, null, 2), "application/json");
+          downloadFile(`z-cards-${dateKey(Date.now())}.json`, JSON.stringify(payload, null, 2), "application/json");
           api.close();
           showToast(`已导出 ${payload.items.length} 张主字卡`);
         });
@@ -9512,7 +9519,7 @@
             }
           }
           if (!lines.length) return showToast("没有可导出的内容");
-          downloadFile(`ling-cards-${dateKey(Date.now())}.txt`, lines.join("\n"), "text/plain;charset=utf-8");
+          downloadFile(`z-cards-${dateKey(Date.now())}.txt`, lines.join("\n"), "text/plain;charset=utf-8");
           api.close();
           showToast("自定义回复已导出");
         });
@@ -9541,7 +9548,7 @@
 
   function externalCardEntries(parsed) {
     if (!parsed || typeof parsed !== "object" || Array.isArray(parsed)) return [];
-    if (parsed.app === "Ling" || parsed.kind) return [];
+    if ((parsed.app === "Ling" || parsed.app === "Z" || parsed.kind)) return [];
     const externalKeys = ["customReplies", "customPokes", "customStatuses", "customMottos", "customIntros", "customEmojis", "kaomojiLibrary"];
     if (!externalKeys.some((key) => Array.isArray(parsed[key]))) return [];
     const entries = [];
@@ -10593,7 +10600,7 @@
       : "未创建群聊";
     container.innerHTML = `
       <button type="button" class="contact-me" data-contact-open="user">
-        ${avatarMarkup(user, { fallback: "伶" })}
+        ${avatarMarkup(user, { fallback: "Z" })}
         <span class="contact-me-copy">
           <b>${escapeHTML(user.name || "我")}</b>
           <small>${escapeHTML(user.signature || "写一句签名…")}</small>
@@ -10971,7 +10978,7 @@
     return `
       <div class="wx-profile-card">
         <div class="wx-profile-avatar">
-          ${avatarMarkup(person, { fallback: (person.name || "伶").slice(0, 1) })}
+          ${avatarMarkup(person, { fallback: (person.name || "Z").slice(0, 1) })}
           <button type="button" class="wx-profile-avatar-edit" data-profile-avatar="${escapeAttr(personId)}" aria-label="更换头像">${icons.camera}</button>
         </div>
         <div class="wx-profile-info">
@@ -11004,7 +11011,7 @@
       <div class="wx-role-cover${coverImage ? " has-image" : ""}">
         ${coverImage ? `<span class="wx-role-cover-bg" style="background-image:url('${escapeAttr(coverImage.src)}')"></span>` : ""}
         <div class="wx-role-cover-person">
-          <span class="wx-role-cover-avatar">${avatarMarkup(person, { fallback: (person.name || "伶").slice(0, 1) })}</span>
+          <span class="wx-role-cover-avatar">${avatarMarkup(person, { fallback: (person.name || "Z").slice(0, 1) })}</span>
           <b>${escapeHTML(person.name || "对方")}</b>
         </div>
       </div>
@@ -11027,11 +11034,11 @@
     }
     if (profileUi.view === "moments") {
       if (title) title.textContent = "朋友圈";
-      document.title = "朋友圈 · 伶";
+      document.title = "朋友圈 · Z";
       container.innerHTML = roleMomentsPageMarkup(person, profileUi.id);
     } else {
       if (title) title.textContent = profileUi.id === "user" ? "我的资料" : "详细资料";
-      document.title = profileUi.id === "user" ? "我的资料 · 伶" : "详细资料 · 伶";
+      document.title = profileUi.id === "user" ? "我的资料 · Z" : "详细资料 · Z";
       container.innerHTML = profileCardMarkup(person, profileUi.id);
     }
     container.classList.remove("is-sliding");
@@ -12897,7 +12904,7 @@
       container.innerHTML = notesListMarkup();
     }
     if (currentApp === "notes") {
-      document.title = note ? "编辑日记 · 伶" : notesUi.tab === "album" ? "相册 · 伶" : "日记 · 伶";
+      document.title = note ? "编辑日记 · Z" : notesUi.tab === "album" ? "相册 · Z" : "日记 · Z";
     }
   }
 
@@ -13346,12 +13353,12 @@
         <button type="button" class="${tab === "diary" ? "is-active" : ""}" data-phone-tab="diary">他的日记</button>
       </div>
       ${tab === "favorites" ? phoneFavoritesMarkup() : phoneDiaryMarkup()}
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
     container.classList.remove("is-sliding");
     void container.offsetWidth;
     container.classList.add("is-sliding");
-    if (currentApp === "phone") document.title = "他的手机 · 伶";
+    if (currentApp === "phone") document.title = "他的手机 · Z";
   }
 
   function bindPhone() {
@@ -13657,12 +13664,12 @@
           </article>
         `).join("")}</div>` : `<div class="empty-state" style="min-height:220px"><p>提问库还是空的</p></div>`}
       `}
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
     container.classList.remove("is-sliding");
     void container.offsetWidth;
     container.classList.add("is-sliding");
-    if (currentApp === "questions") document.title = "提问 · 伶";
+    if (currentApp === "questions") document.title = "提问 · Z";
   }
 
   function bindQuestions() {
@@ -15226,7 +15233,7 @@
         <span class="music-disc music-disc--lg${playing ? " is-spinning" : ""}" id="music-now-disc" aria-hidden="true"><i></i></span>
         <div class="music-now-copy">
           <b>${escapeHTML(track ? track.name : "还没有选择音乐")}</b>
-          <small>${state.music.tracks.length} 首 · LING MUSIC</small>
+          <small>${state.music.tracks.length} 首 · Z MUSIC</small>
         </div>
         <div class="music-progress">
           <div class="music-progress-track"><i id="music-progress-fill"></i></div>
@@ -16433,7 +16440,7 @@
           </div>
         `).join("")}</div>` : `<div class="empty-state" style="min-height:200px"><p>TA 的礼物柜还是空的</p></div>`}
       `}
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
     container.classList.remove("is-sliding");
     void container.offsetWidth;
@@ -16683,7 +16690,7 @@
         </div>
         <div class="moments-cover-person" data-moment-cover>
           <span class="moments-cover-avatar">
-            ${avatarMarkup(user, { fallback: "伶" })}
+            ${avatarMarkup(user, { fallback: "Z" })}
             <span class="moments-cover-camera">${icons.camera}</span>
           </span>
           <span class="moments-cover-sign">${escapeHTML(user.signature || "写一句签名。")}</span>
@@ -18778,7 +18785,7 @@
       const title = $(".app-title", app);
       if (title) title.textContent = isLenormand ? "雷诺曼" : "塔罗";
     }
-    if (currentApp === "tarot") document.title = `${isLenormand ? "雷诺曼" : "塔罗"} · 伶`;
+    if (currentApp === "tarot") document.title = `${isLenormand ? "雷诺曼" : "塔罗"} · Z`;
     const spreads = tarotSpreads();
     const spread = tarotSpread();
     const rawQuestion = String(tarotUi.questions[tarotQuestionKey()] || "");
@@ -19337,7 +19344,7 @@
         <div class="letter-body">${escapeHTML(letter.body).replace(/\n/g, "<br>")}</div>
         <div class="letter-signature">${escapeHTML(letter.signature || letter.fromName)} 敬上</div>
         <div class="letter-date">${escapeHTML(letter.dateText || chineseDate(letter.createdAt))}</div>
-        <span class="letter-stamp">伶</span>
+        <span class="letter-stamp">Z</span>
       </article>
       ${!incoming && reply && ["scheduled", "waiting_cards"].includes(reply.status) ? `
         <div class="letter-waiting">
@@ -19983,7 +19990,7 @@
         </div>
       </div>
 
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
   }
 
@@ -20074,7 +20081,7 @@
         </div>
       </div>
 
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
   }
 
@@ -20435,7 +20442,7 @@
           </div>
         </div>
       </div>
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
   }
 
@@ -20458,7 +20465,7 @@
           <div class="field-hint">开启后，每次打开网站都需要先回答问题并输入密码。密码仅保存在本机。${lock.enabled && !ready ? " 请先填写开机问题与密码。" : ""}</div>
         </div>
       </div>
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
   }
 
@@ -20477,7 +20484,7 @@
           <div class="field-hint">全屏模式会隐藏模拟状态栏并铺满屏幕；专注模式会在对话中隐藏顶部信息。开启状态会保存到本地。</div>
         </div>
       </div>
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
   }
 
@@ -20502,7 +20509,7 @@
             <div class="sound-row">
               <button type="button" class="sound-icon" data-play-default aria-label="试听">${icons.play}</button>
               <span class="sound-name">默认提示音</span>
-              <span class="manage-count">LING</span>
+              <span class="manage-count">Z</span>
             </div>
             ${settings.sounds.map((sound) => `
               <div class="sound-row" data-sound-row="${sound.id}">
@@ -20533,7 +20540,7 @@
         </div>
       </div>
 
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
   }
 
@@ -20611,7 +20618,7 @@
           `).join("") : `<div class="field-block"><div class="field-hint">暂无事件</div></div>`}
         </div>
       </div>
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
   }
 
@@ -20712,7 +20719,7 @@
           </div>
         </div>
       </div>
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
   }
 
@@ -20817,7 +20824,7 @@
         </div>
       </div>
 
-      <div class="settings-footer">LING</div>
+      <div class="settings-footer">Z</div>
     `;
   }
 
@@ -21605,8 +21612,8 @@
     const data = buildDataKindPayload(kind);
     if (!data) return showToast("没有可导出的内容");
     downloadFile(
-      `ling-${kind}-${dateKey(Date.now())}.json`,
-      JSON.stringify({ app: "Ling", kind, version: 2, exportedAt: new Date().toISOString(), data }, null, 2),
+      `z-${kind}-${dateKey(Date.now())}.json`,
+      JSON.stringify({ app: "Z", kind, version: 2, exportedAt: new Date().toISOString(), data }, null, 2),
       "application/json"
     );
     showToast(`${DATA_KIND_META[kind].label}已导出`);
@@ -21693,9 +21700,9 @@
   async function exportAllData() {
     const payload = Object.assign({}, state, {
       exportedAt: new Date().toISOString(),
-      app: "Ling"
+      app: "Z"
     });
-    downloadFile(`ling-all-${dateKey(Date.now())}.json`, JSON.stringify(payload, null, 2), "application/json");
+    downloadFile(`z-all-${dateKey(Date.now())}.json`, JSON.stringify(payload, null, 2), "application/json");
     showToast("全部数据已导出");
   }
 
