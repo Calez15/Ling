@@ -10,6 +10,7 @@
   const LEGACY_DEFAULT_FONT = '"Songti SC", "STSong", "SimSun", "Noto Serif SC", serif';
   const PRESENCE_ROOM_RE = /^[\p{L}\p{N}_-]{2,32}$/u;
   const PRESENCE_USER_RE = /^[a-z0-9_-]{6,64}$/i;
+  const FAVORITE_SHARE_CHANCE = 5;
 
   const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
   const MONTHS = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"];
@@ -6721,6 +6722,107 @@
     replyState.timers.push(setTimeout(next, initialDelay));
   }
 
+  function favoriteShareCandidates() {
+    const list = state.phone && Array.isArray(state.phone.favorites) ? state.phone.favorites : [];
+    const seen = new Set();
+    return list.filter((item) => {
+      if (!item) return false;
+      const key = String(item.messageId || item.id || "");
+      if (!key || seen.has(key)) return false;
+      const usable = (item.type === "image" && item.image && item.image.src)
+        || (item.type === "sticker" && item.sticker && item.sticker.src)
+        || (item.type === "text" && String(item.text || "").trim());
+      if (!usable) return false;
+      seen.add(key);
+      return true;
+    });
+  }
+
+  function favoriteMessagePayload(favorite) {
+    if (!favorite) return null;
+    if (favorite.type === "image" && favorite.image && favorite.image.src) {
+      return {
+        type: "image",
+        text: "",
+        image: {
+          src: String(favorite.image.src).slice(0, 1600000),
+          width: clamp(favorite.image.width, 0, 10000),
+          height: clamp(favorite.image.height, 0, 10000)
+        }
+      };
+    }
+    if (favorite.type === "sticker" && favorite.sticker && favorite.sticker.src) {
+      return {
+        type: "sticker",
+        text: "",
+        sticker: {
+          name: String(favorite.sticker.name || "表情").slice(0, 40),
+          src: String(favorite.sticker.src).slice(0, 1200000)
+        }
+      };
+    }
+    const text = String(favorite.text || "").trim().slice(0, 4000);
+    if (!text) return null;
+    return { type: "text", text };
+  }
+
+  function startFavoriteReply(payload, threadId) {
+    const min = Math.max(1, Number(state.settings.replyMin) || 2);
+    const max = Math.max(min, Number(state.settings.replyMax) || 7);
+    const begin = () => {
+      if (!replyState.active) return;
+      if (hasUnreadUserMessages()) {
+        const changed = markUserMessagesRead();
+        if (changed) {
+          saveState();
+          if (currentApp === "chat") updateReadIndicators();
+        }
+      }
+      replyState.typing = true;
+      replyState.member = state.profile.partner;
+      if (currentApp === "chat" && threadId === activeChatThread) showTypingIndicator();
+      const timer = setTimeout(() => {
+        if (!replyState.active) return;
+        if (currentApp === "chat" && threadId === activeChatThread) hideTypingIndicator();
+        pushChatMessage(Object.assign({
+          role: "other",
+          type: "text",
+          threadId,
+          memberId: null,
+          read: false,
+          quote: null
+        }, payload), { notify: true });
+        finishReply();
+      }, randInt(min * 1000, max * 1000));
+      replyState.timers.push(timer);
+    };
+    const wait = userReadRemaining();
+    replyState.active = true;
+    replyState.typing = false;
+    replyState.thread = threadId;
+    replyState.member = state.profile.partner;
+    replyState.timers = [];
+    if (wait > 0) {
+      replyState.timers.push(setTimeout(begin, wait + 420));
+      if (currentApp === "chat" && threadId === activeChatThread) scrollChatToBottomOnce();
+    } else {
+      begin();
+    }
+  }
+
+  function maybeShareFavoriteMessage() {
+    if (Math.random() * 100 >= FAVORITE_SHARE_CHANCE) return false;
+    const threadId = activeChatThread;
+    if (threadId !== "partner" || !partnerIsVisible()) return false;
+    const candidates = favoriteShareCandidates();
+    if (!candidates.length) return false;
+    const favorite = candidates[randInt(0, candidates.length - 1)];
+    const payload = favoriteMessagePayload(favorite);
+    if (!payload) return false;
+    startFavoriteReply(payload, threadId);
+    return true;
+  }
+
   function generateReply(options = {}) {
     const source = options.source || "manual";
     const pool = eligibleCards();
@@ -6737,6 +6839,7 @@
       saveState();
       return true;
     }
+    if (maybeShareFavoriteMessage()) return true;
 
     const quote = makeQuote();
     const poolSize = pool.length;
