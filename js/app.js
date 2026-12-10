@@ -11,6 +11,13 @@
   const PRESENCE_ROOM_RE = /^[\p{L}\p{N}_-]{2,32}$/u;
   const PRESENCE_USER_RE = /^[a-z0-9_-]{6,64}$/i;
   const FAVORITE_SHARE_CHANCE = 5;
+  const STICKER_SHARE_CHANCE = 5;
+  const PARTNER_PACKET_CHANCE = 3;
+  const PARTNER_PACKET_DAILY_LIMIT_CENTS = 2000000;
+  const PARTNER_PACKET_MIN_CENTS = 10000;
+  const PARTNER_PACKET_NORMAL_MAX_YUAN = 2000;
+  const PARTNER_SPECIAL_PACKET_YUAN = [520, 999, 1314, 5200, 9999, 13140];
+  const ACTIVE_MESSAGE_SKIP_CHANCE = 50;
 
   const WEEKDAYS = ["星期日", "星期一", "星期二", "星期三", "星期四", "星期五", "星期六"];
   const MONTHS = ["一", "二", "三", "四", "五", "六", "七", "八", "九", "十", "十一", "十二"];
@@ -877,7 +884,9 @@
       redPackets: [],
       partnerActivity: {
         lastPacketAt: 0,
-        lastTransferAt: 0
+        lastTransferAt: 0,
+        packetDay: "",
+        packetDayCents: 0
       },
       stickers: {
         custom: []
@@ -1342,9 +1351,12 @@
       delete next.settings.welcomePacketPurged;
     }
     const partnerActivity = next.partnerActivity || {};
+    const packetDay = String(partnerActivity.packetDay || "");
     next.partnerActivity = {
       lastPacketAt: Number(partnerActivity.lastPacketAt) || 0,
-      lastTransferAt: Number(partnerActivity.lastTransferAt) || 0
+      lastTransferAt: Number(partnerActivity.lastTransferAt) || 0,
+      packetDay: /^\d{4}-\d{2}-\d{2}$/.test(packetDay) ? packetDay : "",
+      packetDayCents: clamp(Number(partnerActivity.packetDayCents) || 0, 0, PARTNER_PACKET_DAILY_LIMIT_CENTS)
     };
     if (!next.stickers || typeof next.stickers !== "object" || Array.isArray(next.stickers)) {
       next.stickers = { custom: [] };
@@ -4658,10 +4670,7 @@
         ? (Array.isArray(data.redPackets) ? data.redPackets : [])
         : mergeRecordLists(state.redPackets, data.redPackets, ["updatedAt", "claimedAt", "createdAt"]);
       if (data.partnerActivity && typeof data.partnerActivity === "object") {
-        state.partnerActivity = {
-          lastPacketAt: Math.max(Number(state.partnerActivity.lastPacketAt) || 0, Number(data.partnerActivity.lastPacketAt) || 0),
-          lastTransferAt: Math.max(Number(state.partnerActivity.lastTransferAt) || 0, Number(data.partnerActivity.lastTransferAt) || 0)
-        };
+        mergePartnerActivity(data.partnerActivity);
       }
     } else if (module === "stickers") {
       state.stickers.custom = replace
@@ -4746,7 +4755,7 @@
     const now = Date.now();
     state.messages = [];
     state.redPackets = [];
-    state.partnerActivity = { lastPacketAt: 0, lastTransferAt: 0 };
+    state.partnerActivity = { lastPacketAt: 0, lastTransferAt: 0, packetDay: "", packetDayCents: 0 };
     state.stickers = { custom: [] };
     state.wallet = {
       ledger: [{
@@ -6766,9 +6775,13 @@
     return { type: "text", text };
   }
 
-  function startFavoriteReply(payload, threadId) {
+  function startPartnerMessageReply(payload, threadId, member = null) {
     const min = Math.max(1, Number(state.settings.replyMin) || 2);
     const max = Math.max(min, Number(state.settings.replyMax) || 7);
+    const sender = member
+      || (threadId === "group" ? activeGroupMembers()[0] : (threadId !== "partner" ? memberById(threadId) : null))
+      || state.profile.partner;
+    const memberId = threadId === "partner" ? null : (sender && sender.id ? sender.id : null);
     const begin = () => {
       if (!replyState.active) return;
       if (hasUnreadUserMessages()) {
@@ -6779,7 +6792,7 @@
         }
       }
       replyState.typing = true;
-      replyState.member = state.profile.partner;
+      replyState.member = sender;
       if (currentApp === "chat" && threadId === activeChatThread) showTypingIndicator();
       const timer = setTimeout(() => {
         if (!replyState.active) return;
@@ -6788,7 +6801,7 @@
           role: "other",
           type: "text",
           threadId,
-          memberId: null,
+          memberId,
           read: false,
           quote: null
         }, payload), { notify: true });
@@ -6800,7 +6813,7 @@
     replyState.active = true;
     replyState.typing = false;
     replyState.thread = threadId;
-    replyState.member = state.profile.partner;
+    replyState.member = sender;
     replyState.timers = [];
     if (wait > 0) {
       replyState.timers.push(setTimeout(begin, wait + 420));
@@ -6819,7 +6832,41 @@
     const favorite = candidates[randInt(0, candidates.length - 1)];
     const payload = favoriteMessagePayload(favorite);
     if (!payload) return false;
-    startFavoriteReply(payload, threadId);
+    startPartnerMessageReply(payload, threadId, state.profile.partner);
+    return true;
+  }
+
+  function partnerStickerPool() {
+    const builtin = BUILTIN_STICKERS.map((sticker) => stickerFromData("builtin", sticker.id));
+    const custom = (state.stickers.custom || []).map((sticker) => stickerFromData("custom", sticker.id));
+    return builtin.concat(custom).filter(Boolean);
+  }
+
+  function stickerShareTarget() {
+    const threadId = activeChatThread;
+    if (threadId === "partner") {
+      return partnerIsVisible() ? { threadId, member: state.profile.partner } : null;
+    }
+    if (threadId === "group") {
+      const members = activeGroupMembers();
+      return members.length ? { threadId, member: members[randInt(0, members.length - 1)] } : null;
+    }
+    const member = memberById(threadId);
+    return member ? { threadId, member } : null;
+  }
+
+  function maybeSendSticker() {
+    if (Math.random() * 100 >= STICKER_SHARE_CHANCE) return false;
+    const target = stickerShareTarget();
+    if (!target) return false;
+    const pool = partnerStickerPool();
+    if (!pool.length) return false;
+    const sticker = pool[randInt(0, pool.length - 1)];
+    startPartnerMessageReply({
+      type: "sticker",
+      text: "",
+      sticker: { id: sticker.id, kind: sticker.kind, name: sticker.name, src: sticker.src }
+    }, target.threadId, target.member);
     return true;
   }
 
@@ -6839,6 +6886,7 @@
       saveState();
       return true;
     }
+    if (maybeSendSticker()) return true;
     if (maybeShareFavoriteMessage()) return true;
 
     const quote = makeQuote();
@@ -6889,7 +6937,8 @@
     const wait = randInt(min * 60000, max * 60000);
     activeTimer = setTimeout(() => {
       if (!state.settings.activeEnabled) return;
-      if (!replyState.active) generateReply({ source: "active" });
+      const skipped = Math.random() * 100 < ACTIVE_MESSAGE_SKIP_CHANCE;
+      if (!replyState.active && !skipped) generateReply({ source: "active" });
       scheduleActiveMessage();
     }, wait);
   }
@@ -7732,6 +7781,51 @@
     if (currentApp === "wallet") renderWallet();
   }
 
+  function mergePartnerActivity(incoming) {
+    if (!incoming || typeof incoming !== "object") return;
+    const current = state.partnerActivity;
+    let packetDay = String(current.packetDay || "");
+    let packetDayCents = Math.max(0, Number(current.packetDayCents) || 0);
+    const incomingDay = String(incoming.packetDay || "");
+    if (incomingDay && (!packetDay || incomingDay > packetDay)) {
+      packetDay = incomingDay;
+      packetDayCents = Math.max(0, Number(incoming.packetDayCents) || 0);
+    } else if (incomingDay && incomingDay === packetDay) {
+      packetDayCents = Math.max(packetDayCents, Number(incoming.packetDayCents) || 0);
+    }
+    state.partnerActivity = {
+      lastPacketAt: Math.max(Number(current.lastPacketAt) || 0, Number(incoming.lastPacketAt) || 0),
+      lastTransferAt: Math.max(Number(current.lastTransferAt) || 0, Number(incoming.lastTransferAt) || 0),
+      packetDay,
+      packetDayCents: clamp(packetDayCents, 0, PARTNER_PACKET_DAILY_LIMIT_CENTS)
+    };
+  }
+
+  function partnerPacketRemainingCents(now) {
+    const activity = state.partnerActivity;
+    const today = dateKey(now);
+    if (String(activity.packetDay || "") !== today) {
+      activity.packetDay = today;
+      activity.packetDayCents = 0;
+    }
+    activity.packetDayCents = clamp(Number(activity.packetDayCents) || 0, 0, PARTNER_PACKET_DAILY_LIMIT_CENTS);
+    return PARTNER_PACKET_DAILY_LIMIT_CENTS - activity.packetDayCents;
+  }
+
+  function partnerPacketAmountCents(now) {
+    const remaining = partnerPacketRemainingCents(now);
+    if (remaining < PARTNER_PACKET_MIN_CENTS) return 0;
+    const maxYuan = Math.min(PARTNER_PACKET_NORMAL_MAX_YUAN, Math.floor(remaining / 100));
+    const minYuan = Math.min(100, maxYuan);
+    let yuan = 0;
+    if (Math.random() < 0.5) {
+      const specials = PARTNER_SPECIAL_PACKET_YUAN.filter((value) => value * 100 <= remaining);
+      if (specials.length) yuan = pick(specials);
+    }
+    if (!yuan) yuan = randInt(minYuan, maxYuan);
+    return yuan * 100;
+  }
+
   function ensurePartnerEconomy() {
     if (!partnerIsVisible()) return;
     const now = Date.now();
@@ -7748,8 +7842,16 @@
       saveState();
       return;
     }
-    if (now - state.partnerActivity.lastPacketAt > 7 * 60 * 60 * 1000 && Math.random() < 0.4) {
-      createPartnerRedPacket(randInt(520, 5200), pick(["忽然想起你。", "收下吧。", "一点小心意。", "今天也要开心。"]));
+    if (now - state.partnerActivity.lastPacketAt > 7 * 60 * 60 * 1000 && Math.random() * 100 < PARTNER_PACKET_CHANCE) {
+      const amountCents = partnerPacketAmountCents(now);
+      if (amountCents) {
+        state.partnerActivity.packetDayCents = clamp(
+          (Number(state.partnerActivity.packetDayCents) || 0) + amountCents,
+          0,
+          PARTNER_PACKET_DAILY_LIMIT_CENTS
+        );
+        createPartnerRedPacket(amountCents, pick(["忽然想起你。", "收下吧。", "一点小心意。", "今天也要开心。"]));
+      }
     }
     if (now - state.partnerActivity.lastTransferAt > 20 * 60 * 60 * 1000 && Math.random() < 0.24) {
       createPartnerTransfer(randInt(1200, 8800), pick(["路上买杯热的。", "别省着。", "给今天的你。", "一点心意。"]));
@@ -21624,10 +21726,7 @@
         ? (Array.isArray(data.redPackets) ? data.redPackets : [])
         : mergeRecordLists(state.redPackets, data.redPackets, ["updatedAt", "claimedAt", "createdAt"]);
       if (data.partnerActivity && typeof data.partnerActivity === "object") {
-        state.partnerActivity = {
-          lastPacketAt: Math.max(Number(state.partnerActivity.lastPacketAt) || 0, Number(data.partnerActivity.lastPacketAt) || 0),
-          lastTransferAt: Math.max(Number(state.partnerActivity.lastTransferAt) || 0, Number(data.partnerActivity.lastTransferAt) || 0)
-        };
+        mergePartnerActivity(data.partnerActivity);
       }
       state.moduleUpdatedAt.chat = Date.now();
     } else if (kind === "stickers") {
@@ -21677,10 +21776,7 @@
         ? (Array.isArray(data.redPackets) ? data.redPackets : [])
         : mergeRecordLists(state.redPackets, data.redPackets, ["updatedAt", "claimedAt", "createdAt"]);
       if (data.partnerActivity && typeof data.partnerActivity === "object") {
-        state.partnerActivity = {
-          lastPacketAt: Math.max(Number(state.partnerActivity.lastPacketAt) || 0, Number(data.partnerActivity.lastPacketAt) || 0),
-          lastTransferAt: Math.max(Number(state.partnerActivity.lastTransferAt) || 0, Number(data.partnerActivity.lastTransferAt) || 0)
-        };
+        mergePartnerActivity(data.partnerActivity);
       }
       state.moduleUpdatedAt.wallet = Date.now();
     } else if (kind === "shop") {
